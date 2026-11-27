@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blue Line Scout</title>
+<meta name="description" content="Virginia trout water, stacked: DWR wild and stocked streams, public land, parcels, waterfalls, live USGS water temps.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a field guide two anglers keep in the truck. terse, specific, no fluff.
+   IDEA: the "blue line" on a topo quad, the tiny unnamed streams where wild brookies live.
+   PICTURE: the map is the whole page. the panel is the notebook clipped to it.
+   COLOUR and TYPE: hemlock dark ground, brook trout belly orange, red spot, blue halo. Barlow Condensed like forest service signage.
+   LAYOUT: panel left on desktop, bottom sheet on phones. */
+:root{--bg:#121811;--bg2:#1a2218;--bg3:#222c1f;--line:#2f3b2b;--ink:#ece6d6;--mut:#a3a68f;--acc:#f08a3c;--halo:#6fa8dc;--red:#d9463b;--gold:#e8c35a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
+a{color:var(--halo)}
+button,input,select,textarea{font:inherit;color:inherit}
+#app{display:grid;grid-template-columns:390px minmax(0,1fr);height:100vh;height:100dvh}
+#panel{overflow-y:auto;background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column}
+#map{height:100%;background:#0c110b}
+header.brand{padding:18px 18px 10px;display:flex;gap:12px;align-items:center}
+header.brand svg{flex:none;width:70px;height:34px}
+h1{font:700 30px/1.05 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.2px}
+.sub{color:var(--mut);font-size:13.5px;margin:2px 0 0}
+#sheetBtn{display:none}
+.wrap{padding:0 18px}
+.search{position:relative;margin:6px 0 10px}
+.search input{width:100%;height:44px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);padding:0 12px;font-size:16px}
+.search input:focus,button:focus-visible,select:focus-visible,textarea:focus{outline:2px solid var(--acc);outline-offset:1px}
+#results{list-style:none;margin:4px 0 0;padding:0;max-height:260px;overflow:auto}
+#results li button{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 4px;cursor:pointer}
+#results li button:hover{background:var(--bg2)}
+#results small{color:var(--mut)}
+.zones{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.chip{border:1px solid var(--line);background:var(--bg2);border-radius:99px;padding:6px 11px;font-size:13.5px;cursor:pointer;min-height:34px}
+.chip:hover{border-color:var(--acc)}
+nav.tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5;padding:0 10px}
+nav.tabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:12px 4px 9px;font:600 16px "Barlow Condensed",sans-serif;color:var(--mut);cursor:pointer;min-height:44px}
+nav.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+section.tab{display:none;padding:14px 18px 28px}
+section.tab.on{display:block}
+h2{font:600 21px/1.1 "Barlow Condensed",sans-serif;margin:16px 0 8px}
+h2:first-child{margin-top:2px}
+p.note{color:var(--mut);font-size:13.5px;margin:6px 0}
+.layer{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 8px;background:var(--bg2)}
+.layer label.t{display:flex;gap:10px;align-items:center;cursor:pointer;font-weight:600}
+.layer input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);flex:none}
+.layer .src{color:var(--mut);font-size:12.5px;font-weight:400;display:block}
+.layer .st{margin-left:auto;font-size:12.5px;color:var(--mut);white-space:nowrap}
+.layer .st.err{color:var(--red)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0 30px;font-size:13px;color:var(--mut)}
+.leg span{display:inline-flex;align-items:center;gap:5px}
+.sw{display:inline-block;width:18px;height:4px;border-radius:2px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+select,.inp{height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg3);padding:0 10px;font-size:16px}
+textarea.inp{height:70px;padding:8px 10px;width:100%;resize:vertical}
+.btn{height:42px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:#1b120a;font-weight:600;padding:0 14px;cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--acc)}
+.btn.on{background:var(--red);border-color:var(--red);color:#fff}
+label.ck{display:flex;gap:8px;align-items:center;font-size:14.5px;cursor:pointer;min-height:32px}
+label.ck input{width:18px;height:18px;accent-color:var(--acc)}
+.bases{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bases button{height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);cursor:pointer;font-size:14px}
+.bases button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+ol.rank{list-style:none;padding:0;margin:8px 0}
+ol.rank li{border:1px solid var(--line);border-radius:8px;margin:0 0 7px;background:var(--bg2)}
+ol.rank button{all:unset;display:block;width:100%;padding:10px 12px;cursor:pointer;box-sizing:border-box}
+ol.rank button:focus-visible{outline:2px solid var(--acc)}
+.rk{display:flex;align-items:baseline;gap:8px}
+.rk b{font:700 22px "Barlow Condensed",sans-serif;color:var(--acc);width:30px;flex:none}
+.rk strong{font-weight:600;flex:1}
+.rk em{font-style:normal;font:600 18px "Barlow Condensed";color:var(--ink)}
+.bar{height:4px;background:var(--line);border-radius:2px;margin:6px 0 6px 38px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--red),var(--acc));border-radius:2px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-left:38px}
+.tag{font-size:12px;border-radius:4px;padding:1px 6px;background:var(--bg3);color:var(--mut);white-space:nowrap}
+.tag.g{color:#9fd18b}.tag.o{color:var(--acc)}.tag.b{color:var(--halo)}.tag.r{color:#f08a80}
+table.g{width:100%;border-collapse:collapse;font-size:14px}
+table.g td,table.g th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+table.g td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tband{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:6px 0 4px}
+.tband i{flex:1}
+.tlab{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.logitem{border-bottom:1px solid var(--line);padding:9px 0}
+.logitem small{color:var(--mut)}
+.form{display:grid;gap:8px;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:12px;margin:10px 0}
+.form .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.form label{font-size:13px;color:var(--mut);display:grid;gap:3px}
+.form .inp{width:100%}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--bg3);border:1px solid var(--line);padding:9px 14px;border-radius:8px;font-size:14px;z-index:2000;max-width:min(90vw,460px);display:none}
+footer.src{padding:14px 18px 24px;color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);margin-top:auto}
+/* map bits */
+.leaflet-container{font:14px/1.45 Barlow,sans-serif}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg2);color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.leaflet-popup-content-wrapper{border-radius:8px;border:1px solid var(--line)}
+.leaflet-popup-content{margin:12px 14px;min-width:230px;max-width:300px}
+.leaflet-container a.leaflet-popup-close-button{color:var(--mut)}
+.leaflet-bar a{background:var(--bg2);color:var(--ink);border-color:var(--line)}
+.leaflet-bar a:hover{background:var(--bg3)}
+.leaflet-control-attribution{background:rgba(18,24,17,.8)!important;color:var(--mut)}
+.leaflet-control-attribution a{color:var(--mut)}
+.leaflet-control-scale-line{background:rgba(18,24,17,.75);color:var(--ink);border-color:var(--ink)}
+.pop h3{font:700 20px/1.1 "Barlow Condensed";margin:0 0 4px}
+.pop .k{color:var(--mut);font-size:12.5px}
+.pop dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0;font-size:13.5px}
+.pop dt{color:var(--mut)}.pop dd{margin:0;overflow-wrap:anywhere}
+.pop .links{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13.5px;margin-top:6px}
+.pop .tags{margin:4px 0 0}
+.pin{display:grid;place-items:center}
+.gauge{border-radius:12px;padding:1px 6px;font:600 12px "Barlow Condensed";color:#111;border:1.5px solid #111;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.leaflet-container.dropping{cursor:crosshair}
+@media(max-width:760px){
+ #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+ #map{order:1}
+ #panel{order:2;max-height:50dvh;border-right:0;border-top:1px solid var(--line)}
+ #panel.min{max-height:76px;overflow:hidden}
+ header.brand{padding:10px 14px 8px}
+ h1{font-size:24px}
+ .sub{display:none}
+ #sheetBtn{display:block;margin-left:auto;height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);padding:0 12px}
+ .wrap,section.tab{padding-left:14px;padding-right:14px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<aside id="panel">
+ <header class="brand">
+  <svg viewBox="0 0 140 68" aria-hidden="true">
+   <path d="M6 34c18-22 62-28 92-14 8 4 14 8 18 10l18-14-6 18 6 18-18-14c-4 3-10 6-18 10-30 14-74 8-92-14z" fill="#4a5a34"/>
+   <path d="M10 38c20 16 60 20 88 8 6-3 12-6 16-9l-2 4c-30 20-76 18-102-3z" fill="#f08a3c"/>
+   <path d="M20 26c10-6 22-9 34-9" stroke="#8c9a5c" stroke-width="2" fill="none"/>
+   <circle cx="26" cy="32" r="3" fill="#ece6d6"/><circle cx="26" cy="32" r="1.4" fill="#121811"/>
+   <g fill="#d9463b" stroke="#6fa8dc" stroke-width="1.4"><circle cx="48" cy="34" r="2"/><circle cx="64" cy="28" r="2"/><circle cx="76" cy="38" r="2"/><circle cx="90" cy="30" r="2"/></g>
+   <g fill="#e8c35a"><circle cx="56" cy="24" r="1.2"/><circle cx="70" cy="22" r="1.2"/><circle cx="84" cy="24" r="1.2"/><circle cx="58" cy="40" r="1.2"/><circle cx="96" cy="38" r="1.2"/></g>
+  </svg>
+  <div><h1>Blue Line Scout</h1><p class="sub">Virginia trout water, all the layers stacked</p></div>
+  <button id="sheetBtn" type="button">Map</button>
+ </header>
+ <div class="wrap">
+  <form class="search" id="searchForm" role="search">
+   <input id="q" type="search" placeholder="Find a stream (Tye, Rapidan, Big Stony…)" autocomplete="off" aria-label="Search streams">
+   <ul id="results"></ul>
+  </form>
+  <div class="zones" id="zones"></div>
+ </div>
+ <nav class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-t="layers">Layers</button>
+  <button role="tab" aria-selected="false" data-t="scout">Scout</button>
+  <button role="tab" aria-selected="false" data-t="water">Water</button>
+  <button role="tab" aria-selected="false" data-t="log">Log</button>
+  <button role="tab" aria-selected="false" data-t="about">Data</button>
+ </nav>
+
+ <section class="tab on" id="t-layers">
+  <h2>Basemap</h2>
+  <div class="bases" id="bases"></div>
+  <h2>Layers</h2>
+  <div id="layerList"></div>
+  <h2>Stream filters</h2>
+  <div class="row">
+   <select id="fSpecies" aria-label="Species filter">
+    <option value="">All species</option><option value="brook">Brook trout present</option><option value="brown">Brown trout present</option><option value="rainbow">Rainbow trout present</option>
+   </select>
+   <select id="fClass" aria-label="Class filter">
+    <option value="9">Every class</option><option value="4">Wild only (I to IV)</option><option value="2">Class I and II</option>
+   </select>
+  </div>
+  <h2>Waterfalls from World Waterfall Database</h2>
+  <p class="note">Their map has a Google Earth export. Download it <a href="https://www.worldwaterfalldatabase.com/api/United%20States/Virginia/getKML" target="_blank" rel="noopener">here</a>, then drop the file below. It gets saved in this browser and merged with the OpenStreetMap falls.</p>
+  <div class="row"><input type="file" id="wwdFile" accept=".kml,.kmz" class="inp" style="padding-top:7px;width:100%"></div>
+  <div class="row"><button class="btn ghost" id="wwdClear" type="button">Clear imported falls</button><span class="note" id="wwdCount"></span></div>
+ </section>
+
+ <section class="tab" id="t-scout">
+  <h2>Rank the water in view</h2>
+  <p class="note">Scores every trout reach on screen: DWR wild class, which species, how much of it sits on public land, waterfalls and plunge pools nearby, access sites, special regs, and live water temp if gauges are loaded. Zoom to level 10 or closer so public land loads.</p>
+  <label class="ck"><input type="checkbox" id="sBrook"> Brookies only</label>
+  <label class="ck"><input type="checkbox" id="sPublic"> Mostly public land only</label>
+  <label class="ck"><input type="checkbox" id="sWild" checked> Include stocked water</label>
+  <label class="ck"><input type="checkbox" id="sYouth" checked> Skip youth only and fee water</label>
+  <div class="row"><button class="btn" id="scoutBtn" type="button">Scout this view</button><span class="note" id="scoutMsg"></span></div>
+  <ol class="rank" id="rank"></ol>
+ </section>
+
+ <section class="tab" id="t-water">
+  <h2>Live water temps</h2>
+  <p class="note">Pulls the latest readings from every USGS gauge in view. Trout get stressed above 68°F, so if it's hot, go higher and smaller or come back in the morning.</p>
+  <div class="tband"><i style="background:#6fa8dc"></i><i style="background:#9fd18b"></i><i style="background:#9fd18b"></i><i style="background:var(--gold)"></i><i style="background:var(--red)"></i></div>
+  <div class="tlab"><span>&lt;45 slow</span><span>45 to 64 prime</span><span>65 to 68 careful</span><span>68+ rest them</span></div>
+  <div class="row"><button class="btn" id="gaugeBtn" type="button">Load gauges here</button><span class="note" id="gaugeMsg"></span></div>
+  <div id="gaugeTable"></div>
+ </section>
+
+ <section class="tab" id="t-log">
+  <h2>Trip log</h2>
+  <p class="note">Drop pins for what you caught, saw, or want to try. Saved in this browser. Export the file and send it to your fishing partner so they can import it and you share one log.</p>
+  <div class="row">
+   <button class="btn" id="dropBtn" type="button">Drop a pin</button>
+   <button class="btn ghost" id="expBtn" type="button">Export</button>
+   <label class="btn ghost" style="display:inline-flex;align-items:center">Import<input type="file" id="impFile" accept=".json" hidden></label>
+  </div>
+  <div id="logForm"></div>
+  <div id="logList"></div>
+  <h2>Share this view</h2>
+  <div class="row"><button class="btn ghost" id="linkBtn" type="button">Copy link to this spot</button></div>
+ </section>
+
+ <section class="tab" id="t-about">
+  <h2>Where the data comes from</h2>
+  <table class="g">
+   <tr><td>Wild trout streams</td><td>Virginia DWR Cold Water Stream Survey</td></tr>
+   <tr><td>Stocked streams and lakes</td><td>Virginia DWR Trout App service</td></tr>
+   <tr><td>Public land</td><td>Conservation Lands layer in the DWR Trout App service</td></tr>
+   <tr><td>Boat and bank access</td><td>DWR maintained boating access sites</td></tr>
+   <tr><td>Parcels</td><td>VGIN statewide parcels (same county records Nelson County GIS uses)</td></tr>
+   <tr><td>Waterfalls</td><td>OpenStreetMap, plus your World Waterfall Database import</td></tr>
+   <tr><td>Water temp and flow</td><td>USGS Water Data API</td></tr>
+  </table>
+  <p class="note">Everything loads live from the agencies when you pan, so it's always their current data. DWR says many listed streams cross private property, so check the parcel and public land layers and posted signs before you walk in. For owner names on a parcel, open <a href="https://nelsoncountygis.org/" target="_blank" rel="noopener">Nelson County GIS</a>.</p>
+  <p class="note">DWR wild classes run from Class I (best) to Class IV. Classes V and VI are coldwater streams that can hold stocked fish.</p>
+ </section>
+ <footer class="src">Built for two people who'd rather be on a blue line. Not an official map, regs on the water win.</footer>
+</aside>
+<div id="map"></div>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/@turf/turf@6.5.0/turf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const DWR='https://services.dwr.virginia.gov/arcgis/rest/services';
+const URLS={
+  wild:DWR+'/HUB_Layers/DWR_Cold_Water_Stream_Survey_Trout_Streams/FeatureServer/0',
+  stocked:DWR+'/Projects/TroutApp/FeatureServer/1',
+  lakes:DWR+'/Projects/TroutApp/FeatureServer/0',
+  land:DWR+'/Projects/TroutApp/FeatureServer/4',
+  ramps:DWR+'/Public/BoatingAccessSites/FeatureServer/0',
+  parcelsMap:'https://vginmaps.vdem.virginia.gov/arcgis/rest/services/VA_Base_Layers/VA_Parcels/MapServer',
+  parcelsFeat:'https://vginmaps.vdem.virginia.gov/arcgis/rest/services/VA_Base_Layers/VA_Parcels/FeatureServer/0',
+  usgs:'https://api.waterdata.usgs.gov/ogcapi/v1/collections',
+  usgsLegacy:'https://waterservices.usgs.gov/nwis/iv/',
+  overpass:['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']
+};
+const VA_BBOX='36.5,-83.7,39.5,-75.2';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+const store={get(k,d){try{const v=localStorage.getItem('bls:'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('bls:'+k,JSON.stringify(v))}catch(e){}}};
+const safeUrl=u=>/^https?:\/\//i.test(String(u||'').trim())?String(u).trim():'';
+let toastT;
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',4200)}
+const km2mi=k=>k*0.621371;
+const fmtMi=k=>{const m=km2mi(k);return m<0.2?Math.round(m*5280)+' ft':m.toFixed(1)+' mi'};
+function distKm(a,b){const R=6371,x=(b[0]-a[0])*Math.PI/180*Math.cos((a[1]+b[1])/2*Math.PI/180),y=(b[1]-a[1])*Math.PI/180;return Math.sqrt(x*x+y*y)*R}
+
+/* ---------- trout field logic ---------- */
+const ROMAN={I:1,II:2,III:3,IV:4,V:5,VI:6,VII:7,VIII:8};
+function classNum(p){const raw=String(p.Class??p.CLASS_1??p.CLASS??'').toUpperCase().replace('CLASS','').trim();if(!raw)return 0;if(ROMAN[raw])return ROMAN[raw];const n=parseInt(raw,10);return isNaN(n)?0:n}
+const CLASS_COL={1:'#ff5a45',2:'#f08a3c',3:'#f2b33d',4:'#e8d36a',5:'#6fa8dc',6:'#4f7fb0'};
+const CLASS_TXT=c=>c?('Class '+['','I','II','III','IV','V','VI','VII','VIII'][c]+(c<=4?' wild':' stockable')):'Tributary';
+const yes=v=>v!=null&&!/^(\s*|n|no|0|null|false|absent|none)$/i.test(String(v));
+function species(p){const s=[];if(yes(p.BROOK)||yes(p.BrookTrout))s.push('brook');if(yes(p.BROWN)||yes(p.BrownTrout))s.push('brown');if(yes(p.RAINBOW)||yes(p.RainbowTrout))s.push('rainbow');return s}
+const DES={DH:{c:'#c77ddb',t:'Delayed harvest'},SR:{c:'#3fbf9f',t:'Special regulation'},PNT:{c:'#6fa8dc',t:'Put and take'},YTH:{c:'#e8c35a',t:'Youth only'},FF:{c:'#a3a68f',t:'Fee fishing'},U:{c:'#8a8f86',t:'Urban'}};
+const nameOf=p=>p.neovafwis_stream_name||p.NAME||p.GNIS_Name||p.Waterbody||p.SITENAME||'';
+const spTags=s=>s.map(x=>`<span class="tag ${x==='brook'?'o':x==='brown'?'r':'b'}">${x}</span>`).join('');
+const gmaps=ll=>`<a href="https://www.google.com/maps/dir/?api=1&destination=${ll.lat.toFixed(5)},${ll.lng.toFixed(5)}" target="_blank" rel="noopener">Directions</a>`;
+
+/* ---------- map ---------- */
+function readHash(){const m=location.hash.match(/^#@(-?\d+\.?\d*),(-?\d+\.?\d*),(\d+)/);return m?{c:[+m[1],+m[2]],z:+m[3]}:null}
+const h=readHash()||store.get('view',null)||{c:[37.833,-79.084],z:12};
+const map=L.map('map',{zoomControl:false,renderer:L.svg({padding:.4}),maxZoom:18}).setView(h.c,h.z);
+L.control.zoom({position:'topright'}).addTo(map);
+L.control.scale({imperial:true,metric:false,position:'bottomright'}).addTo(map);
+map.createPane('parcels').style.zIndex=350;map.getPane('parcels').style.pointerEvents='none';
+
+const BASES={
+  'USGS topo':L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:18,attribution:'USGS The National Map'}),
+  'Satellite':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:18,attribution:'Esri, Maxar, Earthstar'}),
+  'Esri topo':L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:18,attribution:'Esri, USGS, NOAA'}),
+  'OpenTopoMap':L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxNativeZoom:17,maxZoom:18,attribution:'OpenTopoMap, OpenStreetMap contributors'})
+};
+let base=store.get('base','USGS topo');if(!BASES[base])base='USGS topo';
+BASES[base].addTo(map);
+$('#bases').innerHTML=Object.keys(BASES).map(k=>`<button type="button" data-b="${esc(k)}" aria-pressed="${k===base}">${esc(k)}</button>`).join('');
+$('#bases').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;map.removeLayer(BASES[base]);base=b.dataset.b;BASES[base].addTo(map);store.set('base',base);for(const x of $('#bases').children)x.setAttribute('aria-pressed',x.dataset.b===base)});
+
+/* ---------- ArcGIS loader ---------- */
+async function arcQuery(url,params){const r=await fetch(url+'/query?'+new URLSearchParams(params));if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(j.error)throw new Error(j.error.message||'query failed');return j}
+const env=b=>({geometry:JSON.stringify({xmin:b.getWest(),ymin:b.getSouth(),xmax:b.getEast(),ymax:b.getNorth(),spatialReference:{wkid:4326}}),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects'});
+const fid=f=>f.id??f.properties?.OBJECTID??f.properties?.OBJECTID_12??f.properties?.FID??JSON.stringify(f.geometry).slice(0,80);
+
+function divPin(html,size){return L.divIcon({className:'pin',html,iconSize:[size,size],iconAnchor:[size/2,size/2],popupAnchor:[0,-size/2]})}
+const ICON={
+  lake:divPin('<svg width="16" height="16"><circle cx="8" cy="8" r="6" fill="#6fa8dc" stroke="#111" stroke-width="2"/><circle cx="8" cy="8" r="2" fill="#111"/></svg>',16),
+  ramp:divPin('<svg width="16" height="16"><rect x="2" y="2" width="12" height="12" rx="2" fill="#ece6d6" stroke="#111" stroke-width="2"/><path d="M5 11l6-6" stroke="#111" stroke-width="2"/></svg>',16),
+  fall:divPin('<svg width="18" height="18"><path d="M3 3h12" stroke="#111" stroke-width="3"/><path d="M5 4v9M9 4v11M13 4v9" stroke="#8fd3ff" stroke-width="2"/><path d="M3 3h12" stroke="#ece6d6" stroke-width="1.5"/></svg>',18),
+  wwd:divPin('<svg width="22" height="22"><circle cx="11" cy="11" r="9" fill="#e8c35a" stroke="#111" stroke-width="2"/><path d="M7 7v8M11 7v9M15 7v8" stroke="#111" stroke-width="2"/></svg>',22),
+  log:divPin('<svg width="22" height="26" viewBox="0 0 22 26"><path d="M5 25V2" stroke="#111" stroke-width="3"/><path d="M5 2h13l-4 5 4 5H5z" fill="#f08a3c" stroke="#111" stroke-width="1.5"/></svg>',24)
+};
+
+function landStyle(){return{color:'#9fd18b',weight:1,opacity:.7,fillColor:'#5f8f4a',fillOpacity:.22}}
+const filt={species:'',cls:9};
+function streamOk(p){if(filt.species&&!species(p).includes(filt.species))return false;const c=classNum(p);if(filt.cls<9&&!(c>=1&&c<=filt.cls))return false;return true}
+
+function genericPopup(title,p,skip=[]){
+  const drop=/^(OBJECTID.*|FID.*|GlobalID|Shape.*|created_.*|last_edited.*|SHAPE.*)$/i;
+  const rows=Object.entries(p).filter(([k,v])=>!drop.test(k)&&!skip.includes(k)&&v!==null&&v!==''&&String(v).length<160).slice(0,14);
+  return `<div class="pop"><h3>${esc(title)}</h3><dl>${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${safeUrl(v)?`<a href="${esc(safeUrl(v))}" target="_blank" rel="noopener">link</a>`:esc(v)}</dd>`).join('')}</dl></div>`;
+}
+function wildPopup(p,ll){
+  const c=classNum(p),sp=species(p),len=+p.LengthKM||0;
+  const land=onPublic([ll.lng,ll.lat]);
+  const rows=[['Watershed',p.NRCS_HUC||p.USGS_HUC],['Quads',[p.UPSTR_QUAD,p.DNSTR_QUAD].filter(Boolean).join(' to ')],['Reach length',len?fmtMi(len):''],['Status',p.StatusList],['Survey taxa',p.TaxaList],['Stream code',p.STREAMCODE]].filter(r=>r[1]);
+  return `<div class="pop"><span class="k">DWR cold water stream</span><h3>${esc(nameOf(p)||'Unnamed blue line')}</h3>
+  <div class="tags"><span class="tag" style="color:${CLASS_COL[c]||'#ccc'}">${esc(CLASS_TXT(c))}</span>${spTags(sp)}${land?'<span class="tag g">public land here</span>':''}</div>
+  <dl>${rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>
+  <div class="links">${gmaps(ll)}<a href="https://dwr.virginia.gov/fishing/trout/" target="_blank" rel="noopener">DWR trout regs</a></div></div>`;
+}
+function stockPopup(p,ll){
+  const d=DES[p.Designation]||{t:p.Designation||'Stocked'};
+  const flags=[yes(p.HeritageDay)&&'Heritage Day',yes(p.NationalForest)&&'National Forest stamp needed',yes(p.NoFallStock)&&'No fall stocking'].filter(Boolean);
+  const links=[['Stocking schedule',p.StockingUrl||p.StockSched_Lnk],['Designation rules',p.Designation_Lnk],['Landowner permit',p.Owner_Permit_Lnk],['National Forest info',p.NationalForest_Lnk||p.NSF_web],['Trout app',p.TroutAppLinkUrl]].filter(l=>safeUrl(l[1]));
+  return `<div class="pop"><span class="k">DWR stocked trout water</span><h3>${esc(p.Waterbody||'Stocked water')}</h3>
+  <div class="tags"><span class="tag" style="color:${DES[p.Designation]?.c||'#ccc'}">${esc(d.t)}</span>${spTags(species(p))}</div>
+  <dl>${[['County',p.County||p.COUNTY],['Season',p.StockSched],['Notes',p.Notes]].filter(r=>r[1]).map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}${flags.length?`<dt>Heads up</dt><dd>${esc(flags.join(', '))}</dd>`:''}</dl>
+  <div class="links">${ll?gmaps(ll):''}${links.map(l=>`<a href="${esc(safeUrl(l[1]))}" target="_blank" rel="noopener">${esc(l[0])}</a>`).join('')}</div></div>`;
+}
+
+const defs=[
+  {id:'wild',name:'Wild trout streams',src:'DWR Cold Water Stream Survey',url:URLS.wild,min:9,kind:'line',on:true,
+    legend:[1,2,3,4,5,6].map(c=>`<span><i class="sw" style="background:${CLASS_COL[c]}"></i>${['','I','II','III','IV','V','VI'][c]}</span>`).join(''),
+    ok:f=>streamOk(f.properties),
+    style:f=>{const c=classNum(f.properties);return{color:CLASS_COL[c]||'#8fa3a8',weight:c&&c<=4?3.4:2.2,opacity:.95}},
+    popup:(p,ll)=>wildPopup(p,ll)},
+  {id:'stocked',name:'Stocked trout streams',src:'DWR Trout App, with regs and schedules',url:URLS.stocked,min:7,kind:'line',on:true,
+    legend:Object.entries(DES).filter(([k])=>k!=='U').map(([k,v])=>`<span><i class="sw" style="background:${v.c}"></i>${v.t}</span>`).join(''),
+    ok:f=>!filt.species||species(f.properties).includes(filt.species),
+    style:f=>({color:DES[f.properties.Designation]?.c||'#6fa8dc',weight:9,opacity:.42,lineCap:'round'}),
+    popup:(p,ll)=>stockPopup(p,ll)},
+  {id:'lakes',name:'Stocked trout lakes',src:'DWR Trout App',url:URLS.lakes,min:7,kind:'point',on:true,icon:ICON.lake,
+    legend:'<span><i class="dot" style="background:#6fa8dc"></i>stocking point</span>',popup:(p,ll)=>stockPopup(p,ll)},
+  {id:'land',name:'Public and conserved land',src:'DWR Conservation Lands',url:URLS.land,min:10,kind:'poly',on:true,
+    legend:'<span><i class="dot" style="background:#5f8f4a;border-radius:2px"></i>national forest, WMAs, parks, easements</span>',
+    style:landStyle,popup:p=>genericPopup(p.LABEL||p.NAME||p.Name||p.MANAGER||'Conserved land',p)},
+  {id:'ramps',name:'Boat and bank access',src:'DWR boating access sites',url:URLS.ramps,min:8,kind:'point',on:true,icon:ICON.ramp,
+    legend:'<span><i class="dot" style="background:#ece6d6;border-radius:2px"></i>DWR access</span>',
+    popup:(p,ll)=>genericPopup(p.SITENAME||'Access site',p).replace('</dl>','</dl><div class="links">'+gmaps(ll)+'</div>')}
+];
+const D={};
+for(const d of defs){D[d.id]=d;d.cache=new Map();d.group=L.featureGroup();d.req=0;d.visible=store.get('on:'+d.id,d.on);if(d.visible)d.group.addTo(map)}
+
+function makeLayer(d,f){
+  if(d.kind==='point'){const c=f.geometry?.coordinates;if(!c)return null;const ll=L.latLng(c[1],c[0]);const m=L.marker(ll,{icon:d.icon});m.bindPopup(()=>d.popup(f.properties,ll));return m}
+  const lyr=L.geoJSON(f,{style:d.style,onEachFeature:(ft,l)=>{l.options.bubblingMouseEvents=false}});
+  lyr.on('click',e=>{L.popup().setLatLng(e.latlng).setContent(d.popup(f.properties,e.latlng)).openOn(map)});
+  return lyr;
+}
+function rebuild(d){d.group.clearLayers();for(const v of d.cache.values()){if(!d.ok||d.ok(v.f)){if(!v.layer)v.layer=makeLayer(d,v.f);if(v.layer)d.group.addLayer(v.layer)}}order()}
+function order(){D.land.group.bringToBack();D.stocked.group.bringToFront();D.wild.group.bringToFront()}
+function setState(d,txt,err){const el=document.getElementById('st-'+d.id);if(el){el.textContent=txt;el.classList.toggle('err',!!err)}}
+
+async function load(d,force){
+  const z=map.getZoom();
+  if(z<d.min){setState(d,'zoom in');return false}
+  if(!d.visible&&!force){setState(d,'off');return false}
+  const b=map.getBounds().pad(.2),zz=Math.min(z,15);
+  if(d.loaded&&d.loaded.contains(map.getBounds())&&(d.kind==='point'||d.loadedZ>=zz)){setState(d,d.cache.size.toLocaleString()+' loaded');return true}
+  const token=++d.req;setState(d,'loading…');
+  const off=d.kind==='point'?0:(360/(256*2**zz))*1.2;
+  try{
+    let offset=0,more=true,pages=0;
+    while(more&&pages<5){
+      const p={where:'1=1',outFields:'*',outSR:4326,f:'geojson',returnGeometry:true,resultRecordCount:2000,resultOffset:offset,...env(b)};
+      if(off)p.maxAllowableOffset=off.toFixed(7);
+      const j=await arcQuery(d.url,p);
+      if(token!==d.req)return false;
+      const feats=j.features||[];
+      for(const f of feats){
+        const id=fid(f),prev=d.cache.get(id);
+        if(prev&&(d.kind==='point'||prev.z>=zz))continue;
+        if(prev&&prev.layer)d.group.removeLayer(prev.layer);
+        const rec={f,z:zz,layer:null};
+        if(d.kind==='poly'){try{rec.bb=turf.bbox(f)}catch(e){rec.bb=null}}
+        d.cache.set(id,rec);
+        if(!d.ok||d.ok(f)){rec.layer=makeLayer(d,f);if(rec.layer)d.group.addLayer(rec.layer)}
+      }
+      more=!!(j.exceededTransferLimit||j.properties?.exceededTransferLimit)&&feats.length>0;
+      offset+=feats.length;pages++;
+    }
+    d.loaded=b;d.loadedZ=zz;order();
+    setState(d,d.cache.size.toLocaleString()+' loaded');return true;
+  }catch(e){setState(d,'failed',true);console.warn(d.id,e);return false}
+}
+
+/* ---------- layer panel ---------- */
+const extras=[
+  {id:'parcels',name:'Property lines',src:'VGIN parcels, same records as Nelson County GIS',legend:'<span>tap a parcel at zoom 15+ to check it</span>'},
+  {id:'falls',name:'Waterfalls',src:'OpenStreetMap + your WWD import',legend:'<span><i class="dot" style="background:#8fd3ff"></i>OSM</span><span><i class="dot" style="background:#e8c35a"></i>World Waterfall DB</span>'},
+  {id:'gauges',name:'USGS gauges',src:'live temp and flow, load from Water tab',legend:''},
+  {id:'logpins',name:'Your pins',src:'trip log',legend:''}
+];
+for(const x of extras){x.visible=store.get('on:'+x.id,true);D[x.id]=x}
+$('#layerList').innerHTML=[...defs,...extras].map(d=>`<div class="layer"><label class="t"><input type="checkbox" data-l="${d.id}" ${d.visible?'checked':''}><span>${esc(d.name)}<span class="src">${esc(d.src)}</span></span><span class="st" id="st-${d.id}"></span></label>${d.legend?`<div class="leg">${d.legend}</div>`:''}</div>`).join('');
+$('#layerList').addEventListener('change',e=>{
+  const id=e.target.dataset.l;if(!id)return;const d=D[id];d.visible=e.target.checked;store.set('on:'+id,d.visible);
+  if(d.group){d.visible?d.group.addTo(map):map.removeLayer(d.group);if(d.visible)load(d)}
+  if(id==='parcels')updParcels();
+  if(id==='falls')d.visible?fallsGroup.addTo(map):map.removeLayer(fallsGroup);
+  if(id==='gauges')d.visible?gaugeGroup.addTo(map):map.removeLayer(gaugeGroup);
+  if(id==='logpins')d.visible?logGroup.addTo(map):map.removeLayer(logGroup);
+  order();
+});
+$('#fSpecies').addEventListener('change',e=>{filt.species=e.target.value;rebuild(D.wild);rebuild(D.stocked)});
+$('#fClass').addEventListener('change',e=>{filt.cls=+e.target.value;rebuild(D.wild)});
+
+/* ---------- parcels ---------- */
+const parcelImg=L.imageOverlay('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',map.getBounds(),{opacity:.9,pane:'parcels'});
+let parcelHi=null;
+function updParcels(){
+  if(!D.parcels.visible||map.getZoom()<14){if(map.hasLayer(parcelImg))map.removeLayer(parcelImg);setState(D.parcels,D.parcels.visible?'zoom in':'off');return}
+  const b=map.getBounds(),s=map.getSize();
+  const u=URLS.parcelsMap+'/export?'+new URLSearchParams({bbox:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),bboxSR:4326,imageSR:3857,size:s.x+','+s.y,format:'png32',transparent:true,f:'image',dpi:96});
+  parcelImg.setUrl(u);parcelImg.setBounds(b);if(!map.hasLayer(parcelImg))parcelImg.addTo(map);setState(D.parcels,'showing');
+}
+async function identifyParcel(ll){
+  try{
+    const j=await arcQuery(URLS.parcelsFeat,{geometry:JSON.stringify({x:ll.lng,y:ll.lat,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',outSR:4326,returnGeometry:true,f:'geojson'});
+    const f=(j.features||[])[0];if(!f){toast('No parcel found there');return}
+    if(parcelHi)map.removeLayer(parcelHi);
+    parcelHi=L.geoJSON(f,{style:{color:'#f08a3c',weight:3,fill:false},interactive:false}).addTo(map);
+    const p=f.properties,pub=onPublic([ll.lng,ll.lat]);
+    const isNelson=String(p.FIPS||p.LOCALITY||p.Locality||'').match(/51125|125|nelson/i);
+    let area='';try{area=(turf.area(f)/4046.86).toFixed(1)+' acres'}catch(e){}
+    const html=genericPopup('Parcel '+(p.PARCELID||p.PTM_ID||p.PIN||''),p).replace('</dl>',`${area?`<dt>Size</dt><dd>${esc(area)}</dd>`:''}<dt>Access</dt><dd>${pub?'Inside mapped public or conserved land':'Not in mapped public land. Assume private, ask first.'}</dd></dl><div class="links">${isNelson?'<a href="https://nelsoncountygis.org/" target="_blank" rel="noopener">Owner lookup in Nelson County GIS</a>':'<a href="https://vgin.vdem.virginia.gov/" target="_blank" rel="noopener">VGIN</a>'}</div>`);
+    L.popup().setLatLng(ll).setContent(html).openOn(map);
+  }catch(e){toast('Parcel lookup failed: '+e.message)}
+}
+
+/* ---------- public land test ---------- */
+function onPublic(pt){
+  for(const r of D.land.cache.values()){
+    const b=r.bb;if(!b||pt[0]<b[0]||pt[0]>b[2]||pt[1]<b[1]||pt[1]>b[3])continue;
+    try{if(turf.booleanPointInPolygon(pt,r.f))return r.f.properties}catch(e){}
+  }
+  return null;
+}
+
+/* ---------- waterfalls ---------- */
+const fallsGroup=L.featureGroup();if(D.falls.visible)fallsGroup.addTo(map);
+let osmFalls=[],wwdFalls=store.get('wwd',[]);
+function renderFalls(){
+  fallsGroup.clearLayers();
+  for(const w of wwdFalls){const ll=L.latLng(w.lat,w.lng);L.marker(ll,{icon:ICON.wwd,zIndexOffset:500}).bindPopup(()=>`<div class="pop"><span class="k">World Waterfall Database</span><h3>${esc(w.name)}</h3>${w.desc?`<p style="margin:4px 0;font-size:13.5px">${esc(w.desc.slice(0,280))}</p>`:''}<div class="links">${gmaps(ll)}${safeUrl(w.url)?`<a href="${esc(w.url)}" target="_blank" rel="noopener">WWD page</a>`:'<a href="https://www.worldwaterfalldatabase.com/country/United-States/Virginia/list" target="_blank" rel="noopener">WWD Virginia list</a>'}</div></div>`).addTo(fallsGroup)}
+  for(const o of osmFalls){
+    if(wwdFalls.some(w=>distKm([w.lng,w.lat],[o.lng,o.lat])<0.25))continue;
+    const ll=L.latLng(o.lat,o.lng);
+    L.marker(ll,{icon:ICON.fall}).bindPopup(()=>`<div class="pop"><span class="k">OpenStreetMap waterfall</span><h3>${esc(o.name||'Unnamed falls')}</h3><dl>${o.height?`<dt>Height</dt><dd>${esc(o.height)}</dd>`:''}${o.stream?`<dt>On</dt><dd>${esc(o.stream)}</dd>`:''}</dl><div class="links">${gmaps(ll)}<a href="https://www.openstreetmap.org/${esc(o.type)}/${esc(o.id)}" target="_blank" rel="noopener">OSM</a></div></div>`).addTo(fallsGroup);
+  }
+  setState(D.falls,(wwdFalls.length+osmFalls.length)+' falls');
+  $('#wwdCount').textContent=wwdFalls.length?wwdFalls.length+' WWD falls imported':'';
+}
+async function loadOsmFalls(){
+  const c=store.get('osmFalls',null);
+  if(c&&Date.now()-c.t<7*864e5){osmFalls=c.d;renderFalls();return}
+  setState(D.falls,'loading…');
+  const q=`[out:json][timeout:50];(node["natural"="waterfall"](${VA_BBOX});way["waterway"="waterfall"](${VA_BBOX});node["waterway"="waterfall"](${VA_BBOX}););out center tags;`;
+  for(const ep of URLS.overpass){
+    try{
+      const r=await fetch(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      if(!r.ok)continue;const j=await r.json();
+      osmFalls=(j.elements||[]).map(e=>({id:e.id,type:e.type,lat:e.lat??e.center?.lat,lng:e.lon??e.center?.lon,name:e.tags?.name||'',height:e.tags?.height||'',stream:e.tags?.['waterway:name']||''})).filter(o=>o.lat!=null);
+      store.set('osmFalls',{t:Date.now(),d:osmFalls});renderFalls();return;
+    }catch(e){console.warn('overpass',e)}
+  }
+  setState(D.falls,'OSM failed',true);renderFalls();
+}
+function parseKml(text){
+  const doc=new DOMParser().parseFromString(text,'text/xml');
+  const out=[];
+  for(const pm of doc.getElementsByTagName('Placemark')){
+    const co=pm.getElementsByTagName('coordinates')[0]?.textContent.trim().split(/\s+/)[0];if(!co)continue;
+    const [lng,lat]=co.split(',').map(Number);if(isNaN(lat)||isNaN(lng))continue;
+    const rawDesc=pm.getElementsByTagName('description')[0]?.textContent||'';
+    const dd=new DOMParser().parseFromString(rawDesc,'text/html');
+    const a=dd.querySelector('a[href*="worldwaterfalldatabase"]');
+    out.push({name:pm.getElementsByTagName('name')[0]?.textContent.trim()||'Waterfall',lat,lng,desc:(dd.body.textContent||'').replace(/\s+/g,' ').trim(),url:a?a.getAttribute('href'):''});
+  }
+  return out;
+}
+$('#wwdFile').addEventListener('change',async e=>{
+  const file=e.target.files[0];if(!file)return;
+  try{
+    let text;
+    if(/\.kmz$/i.test(file.name)){const zip=await JSZip.loadAsync(file);const k=Object.keys(zip.files).find(n=>/\.kml$/i.test(n));if(!k)throw new Error('no .kml inside');text=await zip.files[k].async('string')}
+    else text=await file.text();
+    const got=parseKml(text);if(!got.length)throw new Error('no placemarks found');
+    wwdFalls=got;store.set('wwd',wwdFalls);renderFalls();toast(got.length+' waterfalls imported from World Waterfall Database');
+  }catch(err){toast('Could not read that file: '+err.message)}
+  e.target.value='';
+});
+$('#wwdClear').addEventListener('click',()=>{wwdFalls=[];store.set('wwd',[]);renderFalls()});
+
+/* ---------- USGS gauges ---------- */
+const gaugeGroup=L.featureGroup();if(D.gauges.visible)gaugeGroup.addTo(map);
+let gauges=[];
+const tempCol=f=>f==null?'#a3a68f':f<45?'#6fa8dc':f<65?'#9fd18b':f<=68?'#e8c35a':'#ff6b5a';
+async function fetchGaugesNew(b){
+  const bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(4)).join(',');
+  const get=pc=>fetch(`${URLS.usgs}/latest-continuous/items?f=json&limit=2000&bbox=${bb}&parameter_code=${pc}`).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()});
+  const [t,q]=await Promise.all([get('00010'),get('00060').catch(()=>({features:[]}))]);
+  const by=new Map();
+  const put=(f,key)=>{const p=f.properties||{},id=p.monitoring_location_id;if(!id||!f.geometry)return;const g=by.get(id)||{id,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],name:''};g[key]=parseFloat(p.value);g[key+'U']=p.unit_of_measure;g.time=p.time||g.time;by.set(id,g)};
+  (t.features||[]).forEach(f=>put(f,'temp'));(q.features||[]).forEach(f=>put(f,'flow'));
+  try{
+    const m=await fetch(`${URLS.usgs}/monitoring-locations/items?f=json&limit=2000&bbox=${bb}&site_type_code=ST`).then(r=>r.json());
+    for(const f of m.features||[]){const g=by.get(f.id||f.properties?.id);if(g)g.name=f.properties?.monitoring_location_name||''}
+  }catch(e){}
+  return [...by.values()].map(g=>({...g,tempF:g.temp==null||isNaN(g.temp)?null:(/f/i.test(g.tempU||'')?g.temp:g.temp*9/5+32)}));
+}
+async function fetchGaugesLegacy(b){
+  const r=await fetch(`${URLS.usgsLegacy}?format=json&siteStatus=active&parameterCd=00010,00060&bBox=${[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(5)).join(',')}`);
+  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();const by=new Map();
+  for(const ts of j.value?.timeSeries||[]){const si=ts.sourceInfo,id='USGS-'+si.siteCode[0].value;const g=by.get(id)||{id,name:si.siteName,lat:si.geoLocation.geogLocation.latitude,lng:si.geoLocation.geogLocation.longitude};const v=parseFloat(ts.values?.[0]?.value?.[0]?.value);const code=ts.variable.variableCode[0].value;if(!isNaN(v)&&v>-999){if(code==='00010')g.tempF=v*9/5+32;else g.flow=v}g.time=ts.values?.[0]?.value?.[0]?.dateTime;by.set(id,g)}
+  return [...by.values()];
+}
+async function loadGauges(){
+  let b=map.getBounds().pad(.3);const c=b.getCenter();
+  if(b.getEast()-b.getWest()>2.4||b.getNorth()-b.getSouth()>2.4)b=L.latLngBounds([c.lat-1.2,c.lng-1.2],[c.lat+1.2,c.lng+1.2]);
+  $('#gaugeMsg').textContent='loading…';
+  try{gauges=await fetchGaugesNew(b)}catch(e){console.warn('usgs new',e);try{gauges=await fetchGaugesLegacy(b)}catch(e2){$('#gaugeMsg').textContent='USGS isn’t answering right now';return}}
+  gauges=gauges.filter(g=>g.tempF!=null||g.flow!=null);
+  gaugeGroup.clearLayers();
+  for(const g of gauges){
+    const ll=L.latLng(g.lat,g.lng),site=String(g.id).replace('USGS-','');
+    const lab=g.tempF!=null?Math.round(g.tempF)+'°':(g.flow!=null?Math.round(g.flow)+' cfs':'·');
+    L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="gauge" style="background:${tempCol(g.tempF)}">${esc(lab)}</div>`,iconSize:null,iconAnchor:[16,10]}),zIndexOffset:800})
+     .bindPopup(`<div class="pop"><span class="k">USGS gauge ${esc(site)}</span><h3>${esc(g.name||'Stream gauge')}</h3><dl>${g.tempF!=null?`<dt>Water temp</dt><dd>${g.tempF.toFixed(1)}°F</dd>`:''}${g.flow!=null?`<dt>Flow</dt><dd>${esc(Math.round(g.flow).toLocaleString())} cfs</dd>`:''}${g.time?`<dt>Reading</dt><dd>${esc(new Date(g.time).toLocaleString())}</dd>`:''}</dl><div class="links"><a href="https://waterdata.usgs.gov/monitoring-location/${esc(site)}/" target="_blank" rel="noopener">Full history</a></div></div>`).addTo(gaugeGroup);
+  }
+  gauges.sort((a,b)=>(a.tempF??999)-(b.tempF??999));
+  $('#gaugeTable').innerHTML=gauges.length?`<table class="g"><thead><tr><th>Gauge</th><th style="text-align:right">°F</th><th style="text-align:right">cfs</th></tr></thead><tbody>${gauges.map((g,i)=>`<tr><td><a href="#" data-g="${i}">${esc(g.name||g.id)}</a></td><td class="n" style="color:${tempCol(g.tempF)}">${g.tempF!=null?g.tempF.toFixed(1):'–'}</td><td class="n">${g.flow!=null?Math.round(g.flow).toLocaleString():'–'}</td></tr>`).join('')}</tbody></table>`:'<p class="note">No reporting gauges in this area.</p>';
+  $('#gaugeMsg').textContent=gauges.length+' gauges';setState(D.gauges,gauges.length+' live');
+}
+$('#gaugeBtn').addEventListener('click',loadGauges);
+$('#gaugeTable').addEventListener('click',e=>{const a=e.target.closest('[data-g]');if(!a)return;e.preventDefault();const g=gauges[+a.dataset.g];map.setView([g.lat,g.lng],13)});
+
+/* ---------- scout ---------- */
+let flash=null;
+function longest(g){if(!g)return null;if(g.type==='LineString')return g.coordinates;if(g.type==='MultiLineString')return g.coordinates.reduce((a,b)=>b.length>a.length?b:a,[]);return null}
+async function scout(){
+  const z=map.getZoom();
+  if(z<9){$('#scoutMsg').textContent='zoom in a bit first';return}
+  $('#scoutMsg').textContent='loading layers…';
+  await Promise.all([load(D.wild,true),load(D.stocked,true),load(D.ramps,true),z>=10?load(D.land,true):null]);
+  $('#scoutMsg').textContent='scoring…';
+  const view=map.getBounds(),landOk=z>=10;
+  const falls=[...wwdFalls,...osmFalls].map(f=>[f.lng,f.lat]);
+  const ramps=[...D.ramps.cache.values()].map(r=>r.f.geometry?.coordinates).filter(Boolean);
+  const groups=new Map();
+  const add=(rec,kind)=>{
+    const f=rec.f,p=f.properties,co=longest(f.geometry);if(!co||co.length<2)return;
+    if(!co.some(c=>view.contains([c[1],c[0]])))return;
+    const nm=(kind==='stocked'?p.Waterbody:nameOf(p))||'';
+    const key=(nm?nm.toLowerCase():'#'+fid(f))+'|'+kind;
+    const g=groups.get(key)||{name:nm||'Unnamed blue line',kind,feats:[],cls:99,sp:new Set(),des:new Set(),len:0,pub:0,pts:0,fall:Infinity,ramp:Infinity,temp:null,flags:new Set()};
+    g.feats.push(f);
+    if(kind==='wild'){const c=classNum(p);if(c)g.cls=Math.min(g.cls,c)}else{if(p.Designation)g.des.add(p.Designation);if(yes(p.NationalForest))g.flags.add('NF stamp');if(yes(p.HeritageDay))g.flags.add('Heritage Day')}
+    species(p).forEach(s=>g.sp.add(s));
+    let ls;try{ls=turf.lineString(co)}catch(e){return}
+    const len=turf.length(ls);g.len+=len;
+    const n=Math.max(2,Math.min(10,Math.ceil(len/0.6)));
+    for(let i=0;i<=n;i++){
+      const pt=turf.along(ls,len*i/n).geometry.coordinates;g.pts++;
+      if(landOk&&onPublic(pt))g.pub++;
+      for(const w of falls){if(Math.abs(w[1]-pt[1])<.03){const d=distKm(pt,w);if(d<g.fall)g.fall=d}}
+      for(const r of ramps){if(Math.abs(r[1]-pt[1])<.05){const d=distKm(pt,r);if(d<g.ramp)g.ramp=d}}
+      for(const ga of gauges){if(ga.tempF!=null){const d=distKm(pt,[ga.lng,ga.lat]);if(d<15&&(g.temp==null||d<g.temp.d))g.temp={d,f:ga.tempF}}}
+    }
+    groups.set(key,g);
+  };
+  for(const r of D.wild.cache.values())add(r,'wild');
+  if($('#sWild').checked)for(const r of D.stocked.cache.values())add(r,'stocked');
+  const out=[];
+  for(const g of groups.values()){
+    const pubFrac=g.pts?g.pub/g.pts:0;
+    if($('#sBrook').checked&&!g.sp.has('brook'))continue;
+    if($('#sPublic').checked&&pubFrac<.5)continue;
+    if($('#sYouth').checked&&g.kind==='stocked'&&[...g.des].every(d=>d==='YTH'||d==='FF'))continue;
+    let s=0;const tags=[];
+    if(g.kind==='wild'){const c=g.cls;const pts={1:30,2:24,3:18,4:12,5:6,6:5}[c]||3;s+=pts;tags.push(['o',CLASS_TXT(c===99?0:c)])}
+    else{const best=Math.max(0,...[...g.des].map(d=>({SR:18,DH:15,PNT:9,U:4,FF:2,YTH:1}[d]||5)));s+=best;[...g.des].forEach(d=>tags.push(['b',DES[d]?.t||d]))}
+    if(g.sp.has('brook')){s+=12;tags.push(['o','native brookies'])}
+    if(g.sp.has('brown')){s+=6;tags.push(['r','browns'])}
+    if(g.sp.has('rainbow')){s+=4;tags.push(['b','rainbows'])}
+    if(g.sp.size>1)s+=3;
+    if(landOk){s+=Math.round(22*pubFrac);if(pubFrac>0)tags.push(['g',Math.round(pubFrac*100)+'% public']);else tags.push(['r','private'])}
+    if(g.fall<0.8){s+=8;tags.push(['b','falls '+fmtMi(g.fall)])}else if(g.fall<2){s+=4;tags.push(['b','falls '+fmtMi(g.fall)])}
+    if(g.ramp<1.5){s+=6;tags.push(['g','access '+fmtMi(g.ramp)])}
+    s+=Math.min(8,Math.round(km2mi(g.len)*1.2));tags.push(['',km2mi(g.len).toFixed(1)+' mi'].map(String));
+    if(g.temp){if(g.temp.f>68){s-=15;tags.push(['r',Math.round(g.temp.f)+'°F nearby, too warm'])}else if(g.temp.f>=45){s+=5;tags.push(['g',Math.round(g.temp.f)+'°F nearby'])}else tags.push(['b',Math.round(g.temp.f)+'°F nearby'])}
+    g.flags.forEach(f=>tags.push(['',f]));
+    out.push({...g,score:Math.max(0,s),tags});
+  }
+  out.sort((a,b)=>b.score-a.score);
+  const top=out.slice(0,30),max=Math.max(1,...top.map(t=>t.score));
+  window.__scout=top;
+  $('#rank').innerHTML=top.map((t,i)=>`<li><button type="button" data-r="${i}"><div class="rk"><b>${i+1}</b><strong>${esc(t.name)}</strong><em>${t.score}</em></div><div class="bar"><i style="width:${Math.round(t.score/max*100)}%"></i></div><div class="tags">${t.tags.map(([c,x])=>`<span class="tag ${c}">${esc(x)}</span>`).join('')}</div></button></li>`).join('')||'<p class="note">Nothing matched those filters here.</p>';
+  $('#scoutMsg').textContent=out.length+' reaches scored'+(landOk?'':', zoom to 10 to include land');
+}
+$('#scoutBtn').addEventListener('click',scout);
+$('#rank').addEventListener('click',e=>{
+  const b=e.target.closest('[data-r]');if(!b)return;const t=window.__scout[+b.dataset.r];
+  if(flash)map.removeLayer(flash);
+  flash=L.geoJSON({type:'FeatureCollection',features:t.feats},{style:{color:'#fff',weight:8,opacity:.85},interactive:false}).addTo(map);
+  map.fitBounds(flash.getBounds().pad(.25),{maxZoom:15});
+  setTimeout(()=>{if(flash){map.removeLayer(flash);flash=null}},5000);
+  if(innerWidth<=760)$('#panel').classList.add('min');
+});
+
+/* ---------- search ---------- */
+let sT;
+$('#q').addEventListener('input',e=>{clearTimeout(sT);const v=e.target.value.trim();if(v.length<3){$('#results').innerHTML='';return}sT=setTimeout(()=>search(v),350)});
+$('#searchForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#q').value.trim();if(v.length>1)search(v)});
+let found=[];
+async function search(q){
+  const Q=q.toUpperCase().replace(/'/g,"''");
+  const common={returnGeometry:true,outSR:4326,f:'geojson',resultRecordCount:120,maxAllowableOffset:0.0008};
+  const [a,b]=await Promise.allSettled([
+    arcQuery(URLS.wild,{...common,where:`UPPER(NAME) LIKE '%${Q}%' OR UPPER(GNIS_Name) LIKE '%${Q}%' OR UPPER(neovafwis_stream_name) LIKE '%${Q}%'`,outFields:'OBJECTID,NAME,GNIS_Name,neovafwis_stream_name,Class,BROOK,BROWN,RAINBOW'}),
+    arcQuery(URLS.stocked,{...common,where:`UPPER(Waterbody) LIKE '%${Q}%'`,outFields:'OBJECTID,Waterbody,County,Designation'})]);
+  const by=new Map();
+  const put=(f,kind)=>{const p=f.properties,n=(kind==='stocked'?p.Waterbody:nameOf(p))||'Unnamed';const k=n.toLowerCase()+'|'+kind;const g=by.get(k)||{n,kind,feats:[],sub:kind==='stocked'?[(DES[p.Designation]?.t||'Stocked'),p.County].filter(Boolean).join(', '):'wild trout survey'};g.feats.push(f);by.set(k,g)};
+  if(a.status==='fulfilled')(a.value.features||[]).forEach(f=>put(f,'wild'));
+  if(b.status==='fulfilled')(b.value.features||[]).forEach(f=>put(f,'stocked'));
+  found=[...by.values()].slice(0,20);
+  $('#results').innerHTML=found.length?found.map((g,i)=>`<li><button type="button" data-i="${i}">${esc(g.n)} <small>${esc(g.sub)}, ${g.feats.length} reach${g.feats.length>1?'es':''}</small></button></li>`).join(''):`<li class="note" style="padding:8px 4px">${a.status==='rejected'&&b.status==='rejected'?'DWR servers didn’t answer':'No streams by that name'}</li>`;
+}
+$('#results').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const g=found[+b.dataset.i];const lyr=L.geoJSON({type:'FeatureCollection',features:g.feats});map.fitBounds(lyr.getBounds().pad(.2),{maxZoom:14});
+  if(flash)map.removeLayer(flash);flash=L.geoJSON({type:'FeatureCollection',features:g.feats},{style:{color:'#fff',weight:8,opacity:.85},interactive:false}).addTo(map);setTimeout(()=>{if(flash){map.removeLayer(flash);flash=null}},5000);
+  $('#results').innerHTML='';});
+
+/* ---------- zones ---------- */
+const ZONES=[['Nelson County',37.79,-78.95,11],['Tye and Crabtree',37.85,-79.08,13],['St. Mary’s',37.93,-79.10,13],['Shenandoah NP',38.53,-78.44,11],['Rapidan',38.47,-78.40,13],['Mount Rogers',36.66,-81.55,12],['Whole state',37.9,-79.4,7]];
+$('#zones').innerHTML=ZONES.map((z,i)=>`<button class="chip" type="button" data-z="${i}">${esc(z[0])}</button>`).join('')+'<button class="chip" type="button" id="locBtn">Near me</button>';
+$('#zones').addEventListener('click',e=>{const b=e.target.closest('[data-z]');if(b){const z=ZONES[+b.dataset.z];map.setView([z[1],z[2]],z[3])}});
+$('#locBtn').addEventListener('click',()=>{try{navigator.geolocation.getCurrentPosition(p=>{map.setView([p.coords.latitude,p.coords.longitude],13);L.circleMarker([p.coords.latitude,p.coords.longitude],{radius:7,color:'#fff',fillColor:'#6fa8dc',fillOpacity:1,weight:2}).addTo(map)},()=>toast('Location blocked'))}catch(e){toast('Location not available')}});
+
+/* ---------- log ---------- */
+const logGroup=L.featureGroup();if(D.logpins.visible)logGroup.addTo(map);
+let logs=store.get('log',[]),dropping=false;
+function renderLog(){
+  logGroup.clearLayers();
+  for(const l of logs){L.marker([l.lat,l.lng],{icon:ICON.log,zIndexOffset:900}).bindPopup(()=>`<div class="pop"><span class="k">${esc(l.date)}${l.who?' · '+esc(l.who):''}</span><h3>${esc(l.title||'Pin')}</h3><dl>${l.species?`<dt>Fish</dt><dd>${esc(l.count?l.count+' ':'')}${esc(l.species)}</dd>`:''}${l.fly?`<dt>Fly</dt><dd>${esc(l.fly)}</dd>`:''}${l.notes?`<dt>Notes</dt><dd>${esc(l.notes)}</dd>`:''}</dl><div class="links">${gmaps(L.latLng(l.lat,l.lng))}<a href="#" data-del="${esc(l.id)}">Delete</a></div></div>`).addTo(logGroup)}
+  const sorted=[...logs].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  $('#logList').innerHTML=sorted.length?sorted.map(l=>`<div class="logitem"><a href="#" data-go="${esc(l.id)}">${esc(l.title||'Pin')}</a> <small>${esc(l.date)}${l.who?' · '+esc(l.who):''}</small><br><small>${esc([l.count&&l.species?l.count+' '+l.species:l.species,l.fly].filter(Boolean).join(' on '))}</small></div>`).join(''):'<p class="note">No pins yet.</p>';
+  setState(D.logpins,logs.length+' pins');
+}
+function saveLog(){store.set('log',logs);renderLog()}
+$('#dropBtn').addEventListener('click',()=>{dropping=!dropping;$('#dropBtn').classList.toggle('on',dropping);$('#dropBtn').textContent=dropping?'Tap the map…':'Drop a pin';map.getContainer().classList.toggle('dropping',dropping);if(dropping&&innerWidth<=760)$('#panel').classList.add('min')});
+function openForm(ll){
+  const near=[...D.wild.cache.values(),...D.stocked.cache.values()].map(r=>{const c=longest(r.f.geometry);if(!c)return null;let d=Infinity;for(const p of c){const x=distKm([ll.lng,ll.lat],p);if(x<d)d=x}return{d,n:r.f.properties.Waterbody||nameOf(r.f.properties)}}).filter(x=>x&&x.n).sort((a,b)=>a.d-b.d)[0];
+  const who=store.get('who','');
+  $('#logForm').innerHTML=`<form class="form" id="lf"><label>Spot<input class="inp" name="title" value="${esc(near&&near.d<1?near.n:'')}" placeholder="Stream or nickname"></label><div class="two"><label>Date<input class="inp" type="date" name="date" value="${new Date().toISOString().slice(0,10)}"></label><label>Who<input class="inp" name="who" value="${esc(who)}" placeholder="you or your partner"></label></div><div class="two"><label>Species<select class="inp" name="species"><option value="">none / scouting</option><option>brook</option><option>brown</option><option>rainbow</option><option>tiger</option></select></label><label>Count<input class="inp" type="number" min="0" name="count"></label></div><label>Fly or lure<input class="inp" name="fly" placeholder="#16 parachute Adams"></label><label>Notes<textarea class="inp" name="notes" placeholder="water level, hatch, where they held"></textarea></label><div class="row"><button class="btn" type="submit">Save pin</button><button class="btn ghost" type="button" id="lfCancel">Cancel</button></div></form>`;
+  document.querySelector('[data-t=log]').click();
+  if(innerWidth<=760)$('#panel').classList.remove('min');
+  $('#lf').addEventListener('submit',ev=>{ev.preventDefault();const fd=Object.fromEntries(new FormData(ev.target));store.set('who',fd.who||'');logs.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),lat:+ll.lat.toFixed(6),lng:+ll.lng.toFixed(6),...fd});saveLog();$('#logForm').innerHTML='';toast('Pin saved')});
+  $('#lfCancel').addEventListener('click',()=>$('#logForm').innerHTML='');
+}
+map.on('popupopen',e=>{const el=e.popup.getElement();el&&el.addEventListener('click',ev=>{const a=ev.target.closest('[data-del]');if(!a)return;ev.preventDefault();logs=logs.filter(l=>l.id!==a.dataset.del);saveLog();map.closePopup()})});
+$('#logList').addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(!a)return;e.preventDefault();const l=logs.find(x=>x.id===a.dataset.go);if(l)map.setView([l.lat,l.lng],15)});
+$('#expBtn').addEventListener('click',()=>{const blob=new Blob([JSON.stringify({app:'blue-line-scout',v:1,logs},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='blue-line-log-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove()});
+$('#impFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());const inc=(j.logs||j).filter(l=>l&&l.id&&isFinite(l.lat)&&isFinite(l.lng));const ids=new Set(logs.map(l=>l.id));let n=0;for(const l of inc)if(!ids.has(l.id)){logs.push(l);n++}saveLog();toast(n+' new pins merged')}catch(err){toast('That file isn’t a Blue Line log')}e.target.value=''});
+$('#linkBtn').addEventListener('click',async()=>{const c=map.getCenter(),u=location.href.split('#')[0]+`#@${c.lat.toFixed(5)},${c.lng.toFixed(5)},${map.getZoom()}`;try{await navigator.clipboard.writeText(u);toast('Link copied')}catch(e){toast(u)}});
+
+/* ---------- map clicks and movement ---------- */
+map.on('click',e=>{
+  if(dropping){dropping=false;$('#dropBtn').classList.remove('on');$('#dropBtn').textContent='Drop a pin';map.getContainer().classList.remove('dropping');openForm(e.latlng);return}
+  if(D.parcels.visible&&map.getZoom()>=15)identifyParcel(e.latlng);
+});
+let mT;
+function moved(){clearTimeout(mT);mT=setTimeout(()=>{for(const d of defs)load(d);updParcels();const c=map.getCenter();store.set('view',{c:[c.lat,c.lng],z:map.getZoom()});history.replaceState(null,'',`#@${c.lat.toFixed(5)},${c.lng.toFixed(5)},${map.getZoom()}`)},300)}
+map.on('moveend',moved);
+window.addEventListener('hashchange',()=>{const v=readHash();if(v)map.setView(v.c,v.z)});
+
+/* ---------- tabs and sheet ---------- */
+document.querySelector('nav.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;for(const x of document.querySelectorAll('nav.tabs button'))x.setAttribute('aria-selected',x===b);for(const s of document.querySelectorAll('section.tab'))s.classList.toggle('on',s.id==='t-'+b.dataset.t)});
+$('#sheetBtn').addEventListener('click',()=>{$('#panel').classList.toggle('min');$('#sheetBtn').textContent=$('#panel').classList.contains('min')?'Panel':'Map';setTimeout(()=>map.invalidateSize(),50)});
+
+renderLog();renderFalls();loadOsmFalls();moved();
+}
+</script>
+</body>
+</html>
