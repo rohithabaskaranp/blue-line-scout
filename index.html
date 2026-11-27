@@ -6,6 +6,7 @@
 <title>Blue Line Scout</title>
 <meta name="description" content="Virginia trout water, stacked: DWR wild and stocked streams, public land, parcels, waterfalls, live USGS water temps.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script>try{document.documentElement.dataset.mode=localStorage.getItem('bls:mode')||'green'}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -14,7 +15,11 @@
    PICTURE: the map is the whole page. the panel is the notebook clipped to it.
    COLOUR and TYPE: hemlock dark ground, brook trout belly orange, red spot, blue halo. Barlow Condensed like forest service signage.
    LAYOUT: panel left on desktop, bottom sheet on phones. */
-:root{--bg:#121811;--bg2:#1a2218;--bg3:#222c1f;--line:#2f3b2b;--ink:#ece6d6;--mut:#a3a68f;--acc:#f08a3c;--halo:#6fa8dc;--red:#d9463b;--gold:#e8c35a}
+:root{--bg:#121811;--bg2:#1a2218;--bg3:#222c1f;--line:#2f3b2b;--ink:#ece6d6;--mut:#a3a68f;--acc:#f08a3c;--btnInk:#1b120a;--halo:#6fa8dc;--red:#d9463b;--gold:#e8c35a;--tg:#9fd18b;--tr:#f08a80;--glass:rgba(18,24,17,.8);--mapbg:#0c110b}
+:root[data-mode=pink]{--bg:#fff0f5;--bg2:#ffe4ee;--bg3:#ffd6e5;--line:#f2b8cd;--ink:#4a1430;--mut:#93506f;--acc:#e0457b;--btnInk:#fff;--halo:#2f6fb5;--red:#c2185b;--gold:#c98a12;--tg:#2e7d46;--tr:#c2185b;--glass:rgba(255,240,245,.88);--mapbg:#fde6ee}
+.mode{display:flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;flex:none;margin-left:auto}
+.mode button{border:0;background:none;padding:0 12px;height:34px;font:600 14px "Barlow Condensed",sans-serif;cursor:pointer;color:var(--mut)}
+.mode button[aria-pressed=true]{background:var(--acc);color:var(--btnInk)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
@@ -22,7 +27,7 @@ a{color:var(--halo)}
 button,input,select,textarea{font:inherit;color:inherit}
 #app{display:grid;grid-template-columns:390px minmax(0,1fr);height:100vh;height:100dvh}
 #panel{overflow-y:auto;background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column}
-#map{height:100%;background:#0c110b}
+#map{height:100%;background:var(--mapbg)}
 header.brand{padding:18px 18px 10px;display:flex;gap:12px;align-items:center}
 header.brand svg{flex:none;width:70px;height:34px}
 h1{font:700 30px/1.05 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.2px}
@@ -60,10 +65,11 @@ p.note{color:var(--mut);font-size:13.5px;margin:6px 0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 select,.inp{height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg3);padding:0 10px;font-size:16px}
 textarea.inp{height:70px;padding:8px 10px;width:100%;resize:vertical}
-.btn{height:42px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:#1b120a;font-weight:600;padding:0 14px;cursor:pointer}
+.btn{height:42px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:var(--btnInk);font-weight:600;padding:0 14px;cursor:pointer}
 .btn.ghost{background:none;color:var(--ink);border-color:var(--line)}
 .btn.ghost:hover{border-color:var(--acc)}
 .btn.on{background:var(--red);border-color:var(--red);color:#fff}
+#sheetBtn{margin-left:8px}
 label.ck{display:flex;gap:8px;align-items:center;font-size:14.5px;cursor:pointer;min-height:32px}
 label.ck input{width:18px;height:18px;accent-color:var(--acc)}
 .bases{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -81,7 +87,7 @@ ol.rank button:focus-visible{outline:2px solid var(--acc)}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--red),var(--acc));border-radius:2px}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-left:38px}
 .tag{font-size:12px;border-radius:4px;padding:1px 6px;background:var(--bg3);color:var(--mut);white-space:nowrap}
-.tag.g{color:#9fd18b}.tag.o{color:var(--acc)}.tag.b{color:var(--halo)}.tag.r{color:#f08a80}
+.tag.g{color:var(--tg)}.tag.o{color:var(--acc)}.tag.b{color:var(--halo)}.tag.r{color:var(--tr)}
 table.g{width:100%;border-collapse:collapse;font-size:14px}
 table.g td,table.g th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
 table.g td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -95,7 +101,7 @@ table.g td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nu
 .form label{font-size:13px;color:var(--mut);display:grid;gap:3px}
 .form .inp{width:100%}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--bg3);border:1px solid var(--line);padding:9px 14px;border-radius:8px;font-size:14px;z-index:2000;max-width:min(90vw,460px);display:none}
-footer.src{padding:14px 18px 24px;color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);margin-top:auto}
+.unused{padding:14px 18px 24px;color:var(--mut);font-size:12.5px;border-top:1px solid var(--line);margin-top:auto}
 /* map bits */
 .leaflet-container{font:14px/1.45 Barlow,sans-serif}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--bg2);color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.5)}
@@ -104,9 +110,9 @@ footer.src{padding:14px 18px 24px;color:var(--mut);font-size:12.5px;border-top:1
 .leaflet-container a.leaflet-popup-close-button{color:var(--mut)}
 .leaflet-bar a{background:var(--bg2);color:var(--ink);border-color:var(--line)}
 .leaflet-bar a:hover{background:var(--bg3)}
-.leaflet-control-attribution{background:rgba(18,24,17,.8)!important;color:var(--mut)}
+.leaflet-control-attribution{background:var(--glass)!important;color:var(--mut)}
 .leaflet-control-attribution a{color:var(--mut)}
-.leaflet-control-scale-line{background:rgba(18,24,17,.75);color:var(--ink);border-color:var(--ink)}
+.leaflet-control-scale-line{background:var(--glass);color:var(--ink);border-color:var(--ink)}
 .pop h3{font:700 20px/1.1 "Barlow Condensed";margin:0 0 4px}
 .pop .k{color:var(--mut);font-size:12.5px}
 .pop dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0;font-size:13.5px}
@@ -124,7 +130,7 @@ footer.src{padding:14px 18px 24px;color:var(--mut);font-size:12.5px;border-top:1
  header.brand{padding:10px 14px 8px}
  h1{font-size:24px}
  .sub{display:none}
- #sheetBtn{display:block;margin-left:auto;height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);padding:0 12px}
+ #sheetBtn{display:block;height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);padding:0 12px}
  .wrap,section.tab{padding-left:14px;padding-right:14px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -143,6 +149,7 @@ footer.src{padding:14px 18px 24px;color:var(--mut);font-size:12.5px;border-top:1
    <g fill="#e8c35a"><circle cx="56" cy="24" r="1.2"/><circle cx="70" cy="22" r="1.2"/><circle cx="84" cy="24" r="1.2"/><circle cx="58" cy="40" r="1.2"/><circle cx="96" cy="38" r="1.2"/></g>
   </svg>
   <div><h1>Blue Line Scout</h1><p class="sub">Virginia trout water, all the layers stacked</p></div>
+  <div class="mode" role="group" aria-label="Theme"><button type="button" data-mode="green">Green</button><button type="button" data-mode="pink">Pink</button></div>
   <button id="sheetBtn" type="button">Map</button>
  </header>
  <div class="wrap">
@@ -228,7 +235,6 @@ footer.src{padding:14px 18px 24px;color:var(--mut);font-size:12.5px;border-top:1
   <p class="note">Everything loads live from the agencies when you pan, so it's always their current data. DWR says many listed streams cross private property, so check the parcel and public land layers and posted signs before you walk in. For owner names on a parcel, open <a href="https://nelsoncountygis.org/" target="_blank" rel="noopener">Nelson County GIS</a>.</p>
   <p class="note">DWR wild classes run from Class I (best) to Class IV. Classes V and VI are coldwater streams that can hold stocked fish.</p>
  </section>
- <footer class="src">Built for two people who'd rather be on a blue line. Not an official map, regs on the water win.</footer>
 </aside>
 <div id="map"></div>
 </div>
@@ -694,6 +700,10 @@ window.addEventListener('hashchange',()=>{const v=readHash();if(v)map.setView(v.
 /* ---------- tabs and sheet ---------- */
 document.querySelector('nav.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;for(const x of document.querySelectorAll('nav.tabs button'))x.setAttribute('aria-selected',x===b);for(const s of document.querySelectorAll('section.tab'))s.classList.toggle('on',s.id==='t-'+b.dataset.t)});
 $('#sheetBtn').addEventListener('click',()=>{$('#panel').classList.toggle('min');$('#sheetBtn').textContent=$('#panel').classList.contains('min')?'Panel':'Map';setTimeout(()=>map.invalidateSize(),50)});
+
+function setMode(m){document.documentElement.dataset.mode=m;try{localStorage.setItem('bls:mode',m)}catch(e){}for(const b of document.querySelectorAll('.mode button'))b.setAttribute('aria-pressed',b.dataset.mode===m)}
+setMode(document.documentElement.dataset.mode||'green');
+document.querySelector('.mode').addEventListener('click',e=>{const b=e.target.closest('[data-mode]');if(b)setMode(b.dataset.mode)});
 
 renderLog();renderFalls();loadOsmFalls();moved();
 }
